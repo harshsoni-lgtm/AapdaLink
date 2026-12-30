@@ -71,3 +71,18 @@ class Shelter(Base):
     capacity: Mapped[int]
     occupancy: Mapped[int] = mapped_column(default=0)
     updated_at: Mapped[datetime] = mapped_column(default=now)
+
+class Team(Base):
+    __tablename__ = "rescue_teams"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(unique=True)
+    contact: Mapped[str]
+    leader_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+
+class Assignment(Base):
+    __tablename__ = "rescue_assignments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id"), index=True)
+    team_id: Mapped[int] = mapped_column(ForeignKey("rescue_teams.id"), index=True)
+    status: Mapped[str] = mapped_column(default="assigned")
+    updated_at: Mapped[datetime] = mapped_column(default=now)

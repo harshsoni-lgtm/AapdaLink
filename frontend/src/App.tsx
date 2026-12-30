@@ -3,6 +3,7 @@ import { api, Incident, Session, Shelter } from "./api";
 import MapView from "./MapView";
 import Alerts from "./Alerts";
 import Shelters from "./Shelters";
+import Rescue from "./Rescue";
 
 type Risk = Record<number, { level: string; score: number; reasons: string[] }>;
 
@@ -112,6 +113,7 @@ function Dashboard({ session }: { session: Session }) {
         <h2 className="text-lg font-semibold">{staff ? "Incoming reports" : "My reports"}</h2>
         <MapView shelters={shelters} items={items ?? []} colors={COLORS} picked={pos} onPick={(lat, lon) => setPos({ lat, lon })} />
         <p className="muted">Click the map to set the report location. Circles are reports, coloured by severity. Squares are shelters.</p>
+        {["admin", "officer", "rescue"].includes(session.role) && <Rescue session={session} incidents={items ?? []} refresh={load} />}
         <Shelters session={session} origin={pos} items={shelters} setItems={setShelters} />
         {items === null && <p className="muted">Loading…</p>}
         {items?.length === 0 && <p className="card muted">No reports yet.</p>}

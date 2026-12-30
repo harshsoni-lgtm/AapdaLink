@@ -55,3 +55,29 @@ def test_shelter_permissions_and_capacity():
     assert c.post(url, json={"occupancy": 11}, headers=officer).status_code == 422
     assert c.post(url, json={"occupancy": 4}, headers=officer).status_code == 200
     assert c.get("/api/evacuation/shelters", headers=user).json()[0]["occupancy"] == 4
+
+def test_rescue_workflow():
+    officer, team, stranger = auth("t1@example.com", "officer"), auth("t2@example.com", "rescue"), auth("t3@example.com", "rescue")
+    r = dict(client_id="device-rescue", category="flood", description="Simulated flood", village="Demo",
+             district="Demo", lat=26.1, lon=91.7, severity=2)
+    iid = c.post("/api/incidents", json=r, headers=officer).json()["id"]
+    c.post("/api/rescue/teams", json={"name": "Demo team", "leader_email": "t2@example.com"}, headers=officer)
+    tid = c.get("/api/rescue/teams", headers=officer).json()[0]["id"]
+    job = {"incident_id": iid, "team_id": tid}
+    assert c.post("/api/rescue/assign", json=job, headers=officer).status_code == 422
+    c.post(f"/api/incidents/{iid}/verify", json={"status": "verified"}, headers=officer)
+    assert c.post("/api/rescue/assign", json=job, headers=officer).status_code == 201
+    assert c.post("/api/rescue/assign", json=job, headers=officer).status_code == 409
+    assert c.get("/api/rescue/operations", headers=stranger).json() == []
+    aid = c.get("/api/rescue/operations", headers=team).json()[0]["id"]
+    url = f"/api/rescue/assignments/{aid}/advance"
+    assert c.post(url, json={}, headers=stranger).status_code == 404
+    assert [c.post(url, headers=team).json()["status"] for _ in range(3)] == ["dispatched", "on_site", "completed"]
+
+# The suite signs in more than 10 times a minute, so reset the login rate limit between tests
+import pytest
+import main
+
+@pytest.fixture(autouse=True)
+def reset_rate_limit():
+    main.attempts.clear()

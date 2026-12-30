@@ -237,3 +237,72 @@ def set_occupancy(sid: int, d: Occupancy, u: User = Depends(require(*STAFF)), s=
     shelter.occupancy, shelter.updated_at = d.occupancy, now()
     s.commit()
     return {"ok": True}
+
+from db import Team, Assignment
+
+STEPS = {"assigned": "dispatched", "dispatched": "on_site", "on_site": "completed"}
+OFFICERS = ("admin", "officer")
+
+class NewTeam(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    name: str = Field(min_length=2, max_length=100)
+    contact: str = Field(default="", max_length=100)
+    leader_email: EmailStr
+
+class NewAssignment(BaseModel):
+    incident_id: int
+    team_id: int
+
+def busy(s, **where):
+    return s.scalar(select(Assignment).filter_by(**where).where(Assignment.status != "completed"))
+
+@app.get("/api/rescue/teams")
+def teams(u: User = Depends(require(*OFFICERS)), s=Depends(db)):
+    return [{"id": t.id, "name": t.name, "contact": t.contact, "available": busy(s, team_id=t.id) is None}
+            for t in s.scalars(select(Team).order_by(Team.name))]
+
+@app.post("/api/rescue/teams", status_code=201)
+def add_team(d: NewTeam, u: User = Depends(require(*OFFICERS)), s=Depends(db)):
+    leader = s.scalar(select(User).where(User.email == d.leader_email.lower(), User.role == "rescue"))
+    if not leader:
+        raise HTTPException(422, "No rescue account with that email")
+    if s.scalar(select(Team).where(Team.name == d.name)):
+        raise HTTPException(409, "Team name already used")
+    s.add(Team(name=d.name, contact=d.contact, leader_id=leader.id)); s.commit()
+    return {"ok": True}
+
+@app.post("/api/rescue/assign", status_code=201)
+def assign(d: NewAssignment, u: User = Depends(require(*OFFICERS)), s=Depends(db)):
+    inc = s.get(Incident, d.incident_id)
+    if not inc or inc.status != "verified":
+        raise HTTPException(422, "Incident must be verified first")
+    if not s.get(Team, d.team_id):
+        raise HTTPException(404, "Team not found")
+    if busy(s, team_id=d.team_id):
+        raise HTTPException(409, "Team is already on an operation")
+    s.add(Assignment(**d.model_dump()))
+    s.add(AuditLog(user_id=u.id, incident_id=inc.id, change=f"team {d.team_id} assigned"))
+    s.commit()
+    return {"ok": True}
+
+@app.get("/api/rescue/operations")
+def operations(u: User = Depends(require("admin", "officer", "rescue")), s=Depends(db)):
+    q = select(Assignment, Team, Incident).join(Team, Assignment.team_id == Team.id).join(
+        Incident, Assignment.incident_id == Incident.id).order_by(Assignment.id.desc())
+    if u.role == "rescue":
+        q = q.where(Team.leader_id == u.id)
+    return [{"id": a.id, "status": a.status, "next": STEPS.get(a.status), "updated_at": a.updated_at, "team": t.name,
+             "incident_id": i.id, "category": i.category, "description": i.description, "village": i.village,
+             "district": i.district, "lat": i.lat, "lon": i.lon} for a, t, i in s.execute(q.limit(100))]
+
+@app.post("/api/rescue/assignments/{aid}/advance")
+def advance(aid: int, u: User = Depends(require("admin", "officer", "rescue")), s=Depends(db)):
+    a = s.get(Assignment, aid)
+    if not a or (u.role == "rescue" and s.get(Team, a.team_id).leader_id != u.id):
+        raise HTTPException(404, "Assignment not found")
+    if a.status not in STEPS:
+        raise HTTPException(409, "Already completed")
+    s.add(AuditLog(user_id=u.id, incident_id=a.incident_id, change=f"rescue {a.status} -> {STEPS[a.status]}"))
+    a.status, a.updated_at = STEPS[a.status], now()
+    s.commit()
+    return {"status": a.status}
