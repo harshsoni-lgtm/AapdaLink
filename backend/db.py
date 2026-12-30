@@ -60,3 +60,14 @@ class AlertAck(Base):
     alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id"), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     at: Mapped[datetime] = mapped_column(default=now)
+
+class Shelter(Base):
+    __tablename__ = "shelters"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    contact: Mapped[str]
+    lat: Mapped[float]
+    lon: Mapped[float]
+    capacity: Mapped[int]
+    occupancy: Mapped[int] = mapped_column(default=0)
+    updated_at: Mapped[datetime] = mapped_column(default=now)

@@ -45,3 +45,13 @@ def test_alerts_target_district_and_count_acks():
     for _ in range(2):
         assert c.post(f"/api/alerts/{aid}/acknowledge", headers=user).status_code == 200
     assert c.get("/api/alerts", headers=officer).json()[0]["ack_count"] == 1
+
+def test_shelter_permissions_and_capacity():
+    user, officer = auth("s@example.com"), auth("s2@example.com", "officer")
+    d = dict(name="Demo shelter", lat=25.57, lon=91.88, capacity=10)
+    assert c.post("/api/evacuation/shelters", json=d, headers=user).status_code == 403
+    sid = c.post("/api/evacuation/shelters", json=d, headers=officer).json()["id"]
+    url = f"/api/evacuation/shelters/{sid}/occupancy"
+    assert c.post(url, json={"occupancy": 11}, headers=officer).status_code == 422
+    assert c.post(url, json={"occupancy": 4}, headers=officer).status_code == 200
+    assert c.get("/api/evacuation/shelters", headers=user).json()[0]["occupancy"] == 4

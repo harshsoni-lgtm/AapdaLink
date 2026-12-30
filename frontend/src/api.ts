@@ -16,3 +16,4 @@ export async function api<T>(path: string, body?: unknown, token?: string): Prom
   }
   return data as T;
 }
+export type Shelter = { id: number; name: string; contact: string; lat: number; lon: number; capacity: number; occupancy: number; updated_at: string };

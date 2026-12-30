@@ -1,7 +1,8 @@
 import { FormEvent, useEffect, useState } from "react";
-import { api, Incident, Session } from "./api";
+import { api, Incident, Session, Shelter } from "./api";
 import MapView from "./MapView";
 import Alerts from "./Alerts";
+import Shelters from "./Shelters";
 
 type Risk = Record<number, { level: string; score: number; reasons: string[] }>;
 
@@ -62,6 +63,7 @@ function Dashboard({ session }: { session: Session }) {
   const [busy, setBusy] = useState(false);
   const [pos, setPos] = useState({ lat: "", lon: "" });
   const [clientId, setClientId] = useState(() => crypto.randomUUID());
+  const [shelters, setShelters] = useState<Shelter[]>([]);
   const [risk, setRisk] = useState<Risk>({});
   const loadRisk = () => { if (staff) api<Risk>("/risk/assessments", undefined, session.access_token).then(setRisk).catch((e) => setMessage(e.message)); };
   const load = () => api<Incident[]>("/incidents", undefined, session.access_token).then(setItems).catch((e) => setMessage(e.message));
@@ -108,8 +110,9 @@ function Dashboard({ session }: { session: Session }) {
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">{staff ? "Incoming reports" : "My reports"}</h2>
-        <MapView items={items ?? []} colors={COLORS} picked={pos} onPick={(lat, lon) => setPos({ lat, lon })} />
-        <p className="muted">Click the map to set the report location. Pin colour shows reported severity.</p>
+        <MapView shelters={shelters} items={items ?? []} colors={COLORS} picked={pos} onPick={(lat, lon) => setPos({ lat, lon })} />
+        <p className="muted">Click the map to set the report location. Circles are reports, coloured by severity. Squares are shelters.</p>
+        <Shelters session={session} origin={pos} items={shelters} setItems={setShelters} />
         {items === null && <p className="muted">Loading…</p>}
         {items?.length === 0 && <p className="card muted">No reports yet.</p>}
         {items?.map((i) => (

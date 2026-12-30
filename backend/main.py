@@ -203,3 +203,37 @@ def acknowledge(aid: int, u: User = Depends(current_user), s=Depends(db)):
     if not s.get(AlertAck, (aid, u.id)):
         s.add(AlertAck(alert_id=aid, user_id=u.id)); s.commit()
     return {"acknowledged": True}
+
+from db import Shelter
+
+class NewShelter(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    name: str = Field(min_length=2, max_length=150)
+    contact: str = Field(default="", max_length=100)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    capacity: int = Field(ge=1, le=100000)
+
+class Occupancy(BaseModel):
+    occupancy: int = Field(ge=0)
+
+@app.get("/api/evacuation/shelters")
+def shelters(u: User = Depends(current_user), s=Depends(db)):
+    return s.scalars(select(Shelter).order_by(Shelter.name)).all()
+
+@app.post("/api/evacuation/shelters", status_code=201)
+def add_shelter(d: NewShelter, u: User = Depends(require(*STAFF)), s=Depends(db)):
+    shelter = Shelter(**d.model_dump())
+    s.add(shelter); s.commit()
+    return {"id": shelter.id}
+
+@app.post("/api/evacuation/shelters/{sid}/occupancy")
+def set_occupancy(sid: int, d: Occupancy, u: User = Depends(require(*STAFF)), s=Depends(db)):
+    shelter = s.get(Shelter, sid)
+    if not shelter:
+        raise HTTPException(404, "Shelter not found")
+    if d.occupancy > shelter.capacity:
+        raise HTTPException(422, "Occupancy cannot exceed capacity")
+    shelter.occupancy, shelter.updated_at = d.occupancy, now()
+    s.commit()
+    return {"ok": True}
