@@ -4,6 +4,7 @@ import MapView from "./MapView";
 import Alerts from "./Alerts";
 import Shelters from "./Shelters";
 import Rescue from "./Rescue";
+import Landing from "./Landing";
 
 type Risk = Record<number, { level: string; score: number; reasons: string[] }>;
 
@@ -145,6 +146,7 @@ function Dashboard({ session }: { session: Session }) {
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(() => JSON.parse(sessionStorage.getItem("session") || "null"));
+  const [start, setStart] = useState(false);
   const save = (s: Session | null) => { s ? sessionStorage.setItem("session", JSON.stringify(s)) : sessionStorage.clear(); setSession(s); };
   return (
     <>
@@ -155,7 +157,7 @@ export default function App() {
           {session && <button className="btn ghost" onClick={() => save(null)}>Sign out ({session.role})</button>}
         </div>
       </header>
-      <main className="mx-auto max-w-6xl p-5">{session ? <><Alerts session={session} /><Dashboard session={session} /></> : <Login onLogin={save} />}</main>
+      <main className="mx-auto max-w-6xl p-5">{session ? <><Alerts session={session} /><Dashboard session={session} /></> : start ? <Login onLogin={save} /> : <Landing onStart={() => setStart(true)} />}</main>
     </>
   );
 }
